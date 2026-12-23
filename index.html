@@ -1693,49 +1693,215 @@
 </script>
 </body>
 </html>
-/* Contenedor general de la interfaz (HUD superior, paneles y controles) */
-.hud-layer {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cyclo — Parche HUD y Láser Libre</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-body.hud-hidden .hud-layer {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(6px);
-  visibility: hidden;
-}
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d0f17;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
 
-/* Botón siempre accesible para volver a mostrar el HUD o salir del modo limpio */
-#toggleHudBtn {
-  position: fixed;
-  top: 12px;
-  right: 12px;
-  z-index: 9999;
-  padding: 8px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(15, 18, 28, 0.72);
-  color: #f4f6fb;
-  font-size: 12px;
-  font-weight: 600;
-  backdrop-filter: blur(6px);
-  cursor: pointer;
-  touch-action: manipulation;
-}
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
 
-body.hud-hidden #toggleHudBtn {
-  opacity: 0.45;
-}
+    /* Todo lo que quieras ocultar/mostrar como un solo bloque */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+    }
 
-body.hud-hidden #toggleHudBtn:hover,
-body.hud-hidden #toggleHudBtn:focus-visible {
-  opacity: 1;
-}
+    .hud-layer * {
+      pointer-events: auto;
+    }
 
-/* Asegura que el canvas reciba puntero y toque en toda la pantalla */
-#gameCanvas {
-  display: block;
-  width: 100vw;
-  height: 100vh;
-  touch-action: none;
-}
+    body.hud-hidden .hud-layer {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(8px);
+    }
+
+    body.hud-hidden .hud-layer * {
+      pointer-events: none;
+    }
+
+    /* Botón flotante siempre disponible (incluso ocultando el HUD) */
+    #toggleHudBtn {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 9999;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(15, 18, 28, 0.78);
+      color: #f5f7ff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    body.hud-hidden #toggleHudBtn {
+      opacity: 0.5;
+    }
+
+    body.hud-hidden #toggleHudBtn:hover,
+    body.hud-hidden #toggleHudBtn:focus-visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <button id="toggleHudBtn" type="button" aria-pressed="false">
+    Ocultar HUD [H]
+  </button>
+
+  <!-- Pon aquí tu HUD superior, paneles y botones -->
+  <div id="hudLayer" class="hud-layer">
+    <!-- Ejemplo: tus barras, marcador y controles van dentro de este contenedor -->
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const toggleBtn = document.getElementById('toggleHudBtn');
+
+      function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      // 1. Mostrar / ocultar todo el HUD
+      function setHudHidden(hidden) {
+        document.body.classList.toggle('hud-hidden', hidden);
+        if (toggleBtn) {
+          toggleBtn.setAttribute('aria-pressed', String(hidden));
+          toggleBtn.textContent = hidden ? 'Mostrar HUD [H]' : 'Ocultar HUD [H]';
+        }
+      }
+
+      toggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setHudHidden(!document.body.classList.contains('hud-hidden'));
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'h' || e.key === 'H') {
+          setHudHidden(!document.body.classList.contains('hud-hidden'));
+        }
+      });
+
+      // 2. Puntero libre sin límites en toda la pantalla
+      const aim = {
+        active: false,
+        x: canvas.width * 0.5,
+        y: canvas.height * 0.35
+      };
+
+      function updateAim(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        aim.x = ((clientX - rect.left) / rect.width) * canvas.width;
+        aim.y = ((clientY - rect.top) / rect.height) * canvas.height;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        canvas.setPointerCapture?.(e.pointerId);
+        aim.active = true;
+        updateAim(e.clientX, e.clientY);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        updateAim(e.clientX, e.clientY);
+      });
+
+      const releasePointer = (e) => {
+        if (canvas.hasPointerCapture?.(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+        aim.active = false;
+      };
+
+      canvas.addEventListener('pointerup', releasePointer);
+      canvas.addEventListener('pointercancel', releasePointer);
+
+      // 3. Cálculo del láser hasta el borde del canvas (360° sin clamp)
+      function getFreeLaserSegment(originX, originY, targetX = aim.x, targetY = aim.y) {
+        const angle = Math.atan2(targetY - originY, targetX - originX);
+        const dirX = Math.cos(angle);
+        const dirY = Math.sin(angle);
+
+        const hits = [];
+        if (Math.abs(dirX) > 1e-6) {
+          const tx = (dirX > 0 ? canvas.width - originX : -originX) / dirX;
+          if (tx > 0) hits.push(tx);
+        }
+        if (Math.abs(dirY) > 1e-6) {
+          const ty = (dirY > 0 ? canvas.height - originY : -originY) / dirY;
+          if (ty > 0) hits.push(ty);
+        }
+
+        const dist = hits.length ? Math.min(...hits) : Math.max(canvas.width, canvas.height);
+        return {
+          x1: originX,
+          y1: originY,
+          x2: originX + dirX * dist,
+          y2: originY + dirY * dist,
+          angle
+        };
+      }
+
+      window.CycloAim = { aim, getFreeLaserSegment, setHudHidden };
+
+      // Vista previa mínima para probar el láser si abres este HTML solo
+      function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const originX = canvas.width * 0.2;
+        const originY = canvas.height * 0.72;
+        const beam = getFreeLaserSegment(originX, originY);
+
+        if (aim.active) {
+          ctx.save();
+          ctx.strokeStyle = '#ff2e55';
+          ctx.lineWidth = 8;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(beam.x1, beam.y1);
+          ctx.lineTo(beam.x2, beam.y2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        requestAnimationFrame(loop);
+      }
+      loop();
+    })();
+  </script>
+</body>
+</html>
